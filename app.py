@@ -154,17 +154,31 @@ def predict_single_gbm(bundle, values):
     X = X.fillna(medians)
     X_s = scaler.transform(X)
     prob = model.predict_proba(X_s)[0, 1]
+    shap_vals, base = None, None
     try:
         import shap
         explainer = shap.TreeExplainer(model)
         sv = explainer.shap_values(X_s)
+        # 兼容 SHAP 不同版本:
+        #   旧版二分类: list of [array(n,n_feat), array(n,n_feat)]  → 取 [1]
+        #   旧版二分类: array(n, n_feat)                            → 直接用
+        #   新版二分类: array(n, n_feat, 2)                         → 取 [..., 1]
         if isinstance(sv, list):
-            sv = sv[1]
-        shap_vals = sv[0]
-        base = explainer.expected_value
-        if isinstance(base, (list, np.ndarray)) and len(np.atleast_1d(base)) > 1:
-            base = np.atleast_1d(base)[1]
-    except Exception:
+            sv = sv[1] if len(sv) > 1 else sv[0]
+        sv = np.asarray(sv)
+        if sv.ndim == 3:
+            sv = sv[..., 1]      # 取正类
+        shap_vals = np.asarray(sv[0]).flatten()
+        # expected_value 兼容: scalar / 1-d array / 多元 array
+        base_raw = explainer.expected_value
+        base_arr = np.asarray(base_raw).flatten()
+        if base_arr.size > 1:
+            base = float(base_arr[1])     # 二分类正类
+        elif base_arr.size == 1:
+            base = float(base_arr[0])
+        else:
+            base = None
+    except Exception as e:
         shap_vals, base = None, None
     return prob, shap_vals, base, X_s[0]
 
@@ -274,8 +288,8 @@ def main():
                 plt.tight_layout()
                 st.pyplot(fig)
                 if base is not None:
-                    st.caption(f'SHAP 加法公式: GBM_logit(该患者) ≈ φ₀({float(base):.4f}) '
-                               f'+ Σ φᵢ (贡献和={shap_vals.sum():.4f})')
+                    st.caption(f'SHAP 加法公式: GBM_logit(该患者) ≈ φ₀({base:.4f}) '
+                               f'+ Σ φᵢ (贡献和={float(np.sum(shap_vals)):.4f})')
 
             if lr_bundle is not None:
                 lr_prob, contrib, z = predict_single_lr(lr_bundle, values)
