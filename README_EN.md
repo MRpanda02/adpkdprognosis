@@ -1,5 +1,7 @@
 # ADPKD Prognosis — English interface
 
+Live English app: https://adpkdprognosis-en.streamlit.app/
+
 Run from this repository directory:
 
 ```bash
@@ -21,7 +23,7 @@ The original Chinese application remains available through `streamlit run app.py
 
 Push the repository changes, then create a Streamlit Community Cloud application using
 this repository, your release branch and entry point `app_en.py`. Choose an available
-English application subdomain. No new public URL has been created by this local change.
+English application subdomain. The English application is deployed at https://adpkdprognosis-en.streamlit.app/ (Python 3.13).
 Keep `app.py`, `models/`, `data/` and the dependency files alongside the English entry point.
 
 See [the deployment explanation](docs/远程访问与英文版部署讲解.md) for the architecture,
