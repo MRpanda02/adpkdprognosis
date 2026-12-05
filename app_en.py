@@ -223,15 +223,41 @@ def main():
             fig.tight_layout(); st.pyplot(fig); plt.close(fig)
     with tabs[3]:
         st.subheader('Prediction formulas')
+        st.markdown('### XGBoost: individual SHAP explanation')
         st.markdown('XGBoost adds boosted tree scores and applies a logistic transformation. '
                     'It has no simple linear coefficient formula. SHAP explains an individual model score:')
-        st.latex(r'\mathrm{logit}_{XGB}(x)=\phi_0+\sum_i\phi_i(x)')
+        st.latex(r'f_{\mathrm{XGB}}(x)=\phi_0+\sum_{i=1}^{23}\phi_i(x)')
+        st.latex(r'P_{\mathrm{XGB}}(x)=\frac{1}{1+\exp\!\left[-f_{\mathrm{XGB}}(x)\right]}')
+        st.caption('Here f_XGB is the model score in log-odds units, phi_0 is the SHAP baseline, '
+                   'and phi_i is the contribution of feature i for this individual.')
+        st.markdown('### Logistic regression: simplified reference model')
         st.markdown('The separate simplified logistic regression model uses the same feature set. '
                     'Its probabilities need not equal XGBoost probabilities:')
-        st.latex(r'P=\frac{1}{1+e^{-(\beta_0+\sum_i\beta_i(x_i-\mu_i)/\sigma_i)}}')
+        st.markdown('**1. Standardize the inputs**')
+        st.latex(r'z_i=\frac{x_i-\mu_i}{\sigma_i},\qquad i=1,\ldots,23')
+        st.caption('Blank values are filled with training medians before standardization. '
+                   'The table below gives the exact stored centering and scaling parameters.')
+        st.markdown('**2. Calculate the linear predictor**')
+        st.latex(r'\eta=\beta_0+\sum_{i=1}^{23}\beta_i z_i')
+        st.markdown('**3. Convert the score to a probability**')
+        st.latex(r'P_{\mathrm{LR}}=\frac{1}{1+\exp(-\eta)}')
+        st.caption('P >= 0.5: High risk; P < 0.5: Low risk.')
         if lr_bundle is not None:
             text = formula_text(lr_bundle)
-            st.text(text)
+            st.markdown('### Logistic regression parameters')
+            st.latex(r'\beta_0=' + f"{lr_bundle['lr_model'].intercept_[0]:.10g}")
+            parameters = pd.DataFrame({
+                'Feature': [english_name(f) for f in lr_bundle['features']],
+                'Coefficient (beta)': lr_bundle['lr_model'].coef_[0],
+                'Center (mu)': lr_bundle['scaler'].mean_,
+                'Scale (sigma)': lr_bundle['scaler'].scale_,
+            })
+            st.dataframe(parameters.style.format({
+                'Coefficient (beta)': '{:.6f}', 'Center (mu)': '{:.6f}',
+                'Scale (sigma)': '{:.6f}',
+            }), hide_index=True, use_container_width=True)
+            st.caption('Displayed parameters are rounded to six decimal places. '
+                       'Predictions use the original stored parameters. Download the text reference for more digits.')
             st.download_button('Download English formula', text, 'ADPKD_LR_formula_en.txt')
         else:
             st.warning('The simplified logistic model is unavailable.')
